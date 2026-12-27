@@ -312,6 +312,10 @@
         var num = layout.numbers[r][c];
         if (num > 0) {
           var tNum = document.createElementNS(ns, "text");
+          tNum.setAttribute("class", "cw-num");
+          tNum.setAttribute("data-cx", String(x));
+          tNum.setAttribute("data-cy", String(y));
+          tNum.setAttribute("data-cell", String(cell));
           tNum.setAttribute("x", x + 3);
           tNum.setAttribute("y", y + 12.5);
           tNum.setAttribute("fill", "#1B2430");
@@ -328,6 +332,8 @@
           tCh.setAttribute("y", y + cell * 0.72);
           tCh.setAttribute("text-anchor", "middle");
           tCh.setAttribute("fill", "#1B2430");
+          tCh.setAttribute("class", "cw-letter");
+          tCh.setAttribute("data-cell", String(cell));
           tCh.setAttribute("font-size", String(Math.round(cell * 0.56)));
           tCh.setAttribute("font-family", "Nunito Sans, sans-serif");
           tCh.setAttribute("font-weight", "700");
@@ -348,6 +354,81 @@
     svg.appendChild(frame);
 
     return svg;
+  }
+
+  // Keep on-screen SVG clue numbers >= 12 CSS px after the SVG is scaled by layout.
+  // If a cell cannot fit a >= 12 px number cleanly, omit the preview numbers (they stay in the PDF).
+  function fitClueNumbers() {
+    if (!gridWrapEl) return;
+    var svg = gridWrapEl.querySelector("svg.cw-svg");
+    if (!svg) return;
+    var nums = svg.querySelectorAll("text.cw-num");
+    if (!nums.length) return;
+    // Actual rendered scale from the SVG screen CTM (accounts for max-height letterboxing and rotation).
+    var ctm = svg.getScreenCTM();
+    if (!ctm) return;
+    var scale = Math.hypot(ctm.a, ctm.b);
+    var cell = parseFloat(nums[0].getAttribute("data-cell")) || 36;
+    var maxDigits = 1;
+    for (var i = 0; i < nums.length; i++) {
+      if ((nums[i].textContent || "").length > maxDigits) maxDigits = (nums[i].textContent || "").length;
+    }
+    // Rendered cell size in CSS px; number must fit inside the cell with padding.
+    var renderedCell = cell * scale;
+    var needed = 12;
+    var widthPerDigit = 0.62;
+    var maxByWidth = (renderedCell - 5) / (widthPerDigit * maxDigits);
+    var maxByHeight = renderedCell * 0.42;
+    var fits = maxByWidth >= needed && maxByHeight >= needed && renderedCell >= 26;
+    if (!fits) {
+      for (var j = 0; j < nums.length; j++) nums[j].setAttribute("display", "none");
+      return;
+    }
+    // Choose a user-unit font size that renders at >= 12.4 px (small safety margin) but stays within the cell.
+    var targetPx = Math.min(Math.max(12.4, needed), maxByWidth, Math.max(needed, maxByHeight));
+    var userSize = targetPx / scale;
+    for (var k = 0; k < nums.length; k++) {
+      var t = nums[k];
+      t.removeAttribute("display");
+      var cx = parseFloat(t.getAttribute("data-cx"));
+      var cy = parseFloat(t.getAttribute("data-cy"));
+      t.setAttribute("font-size", userSize.toFixed(2));
+      t.setAttribute("x", (cx + Math.max(2, cell * 0.07)).toFixed(2));
+      t.setAttribute("y", (cy + userSize * 0.95 + Math.max(1, cell * 0.04)).toFixed(2));
+    }
+  }
+
+  // Answer-key letters are SVG text too: keep every visible letter >= 12 CSS px where the cell allows it.
+  function fitAnswerLetters() {
+    if (!gridWrapEl) return;
+    var svg = gridWrapEl.querySelector("svg.cw-svg");
+    if (!svg) return;
+    var letters = svg.querySelectorAll("text.cw-letter");
+    if (!letters.length) return;
+    var ctm = svg.getScreenCTM();
+    if (!ctm) return;
+    var scale = Math.hypot(ctm.a, ctm.b);
+    if (!scale) return;
+    for (var i = 0; i < letters.length; i++) {
+      var t = letters[i];
+      var cell = parseFloat(t.getAttribute("data-cell")) || 36;
+      var base = Math.round(cell * 0.56);
+      var minUser = 12.4 / scale;
+      var maxUser = cell * 0.78;
+      var size = Math.max(base, Math.min(minUser, maxUser));
+      if (size * scale < 12 && maxUser * scale >= 12) size = 12.05 / scale;
+      t.setAttribute("font-size", size.toFixed(2));
+    }
+  }
+
+  var gridResizeObserver = null;
+  function observeGridResize() {
+    if (!gridWrapEl || typeof ResizeObserver === "undefined") return;
+    if (gridResizeObserver) gridResizeObserver.disconnect();
+    gridResizeObserver = new ResizeObserver(function () { fitClueNumbers();
+        fitAnswerLetters(); });
+    var svg = gridWrapEl.querySelector("svg.cw-svg");
+    if (svg) gridResizeObserver.observe(svg);
   }
 
   function renderClueList(target, entries) {
@@ -377,6 +458,9 @@
       gridWrapEl.innerHTML = "";
       if (currentLayout.placedCount > 0) {
         gridWrapEl.appendChild(buildGridSvg(currentLayout, state.view === "answer", changed));
+        fitClueNumbers();
+        fitAnswerLetters();
+        observeGridResize();
       } else {
         var emptyP = document.createElement("p");
         emptyP.textContent = "Add at least one word (2–21 letters) to draw the crossword grid.";
@@ -829,4 +913,8 @@
   renderWordRows();
   relayoutAndRender(false);
   renderSavedPuzzles();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitClueNumbers();
+        fitAnswerLetters(); });
+  window.addEventListener("resize", function () { fitClueNumbers();
+        fitAnswerLetters(); });
 })();

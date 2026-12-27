@@ -1,4 +1,4 @@
-const CACHE_NAME = "cluequire-v1-20261227";
+const CACHE_NAME = "cluequire-v2-20261227";
 const PRECACHE = [
   "/",
   "/printable-crossword-maker",

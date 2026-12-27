@@ -131,10 +131,10 @@
   function footerOps(pw, margin, pageLabel) {
     var ops = [];
     ops.push("0.36 0.42 0.48 rg");
-    ops.push("BT /F1 8.5 Tf " + n(margin) + " " + n(margin * 0.52) + " Td " + encodeWinAnsi("cluequire.vercel.app") + " Tj ET");
+    ops.push("BT /F1 8.5 Tf " + n(margin) + " " + n(38) + " Td " + encodeWinAnsi("cluequire.vercel.app") + " Tj ET");
     if (pageLabel) {
       var w = measureText(pageLabel, 8.5, false);
-      ops.push("BT /F1 8.5 Tf " + n(pw - margin - w) + " " + n(margin * 0.52) + " Td " + encodeWinAnsi(pageLabel) + " Tj ET");
+      ops.push("BT /F1 8.5 Tf " + n(pw - margin - w) + " " + n(38) + " Td " + encodeWinAnsi(pageLabel) + " Tj ET");
     }
     return ops;
   }
